@@ -99,7 +99,6 @@ EN = {
     "Le nom NetBIOS doit compter 15 caracteres au plus : lettres majuscules, chiffres et tirets.": "The NetBIOS name must be 15 characters at most: uppercase letters, digits and hyphens.",
     "Testez avec succes le domaine (DNS et authentification) avant de continuer.": "Successfully test the domain (DNS and authentication) before continuing.",
     "Les mots de passe sont absents ou differents.": "The passwords are missing or do not match.",
-    "Aucun autre controleur n'est annonce dans le domaine : le dernier controleur ne peut pas etre retrograde.": "No other controller is announced in the domain: the last controller cannot be demoted.",
     "Tous les champs de cette etape sont obligatoires.": "All the fields of this step are required.",
     "Operation": "Operation",
     "Schema Exchange uniquement": "Exchange schema only",
@@ -148,6 +147,16 @@ EN = {
     "SambaADPromo - Configuration AD DS": "SambaADPromo - AD DS configuration",
     "Produit de la communaute HardenAD": "A HardenAD community product",
     "Afficher le smb.conf": "Show smb.conf",
+    "Compte administrateur du domaine": "Domain administrator account",
+    "Mot de passe de ce compte": "Password of this account",
+    "Compte utilise pour se connecter au controleur qui recoit les roles": "Account used to connect to the controller receiving the roles",
+    "Ce serveur est le dernier controleur du domaine (le domaine sera supprime)": "This server is the last controller of the domain (the domain will be deleted)",
+    "Indiquez le compte administrateur du domaine et son mot de passe.": "Enter the domain administrator account and its password.",
+    "Aucun autre controleur n'est annonce dans le domaine : cochez la case du dernier controleur pour supprimer le domaine.": "No other controller is announced in the domain: tick the last controller box to delete the domain.",
+    "D'autres controleurs sont annonces dans le domaine ({}) : decochez la case du dernier controleur et choisissez celui qui recoit les roles FSMO.": "Other controllers are announced in the domain ({}): untick the last controller box and choose the one receiving the FSMO roles.",
+    "Supprimer le domaine : ce serveur est le dernier controleur": "Delete the domain: this server is the last controller",
+    "Ce serveur est le dernier controleur du domaine {} : le domaine sera definitivement supprime, Samba AD arrete et sa configuration retiree (une sauvegarde est conservee). Cette operation est irreversible. Continuer ?":
+        "This server is the last controller of the domain {}: the domain will be permanently deleted, Samba AD stopped and its configuration removed (a backup is kept). This cannot be undone. Continue?",
     "Fermer": "Close",
     "Contenu de /etc/samba/smb.conf": "Content of /etc/samba/smb.conf",
     "Fichier qui sera installe, produit depuis le modele {}.": "File that will be installed, generated from the template {}.",
@@ -380,6 +389,12 @@ class PromoApp(tk.Frame):
         self.maintenance_mode = tk.StringVar(value="correction")
         self.dns_servers = tk.StringVar(value=current_dns_servers())
         self.demote_target = tk.StringVar()
+        # Compte qui se connecte au controleur restant, ou suppression du domaine
+        # quand ce serveur est le dernier controleur (#16).
+        self.demote_admin = tk.StringVar(value="Administrator")
+        self.demote_password = tk.StringVar()
+        self.last_dc = tk.BooleanVar(value=False)
+        self.demote_controllers = []
         self.exchange_schema = tk.BooleanVar(value=False)
         self.hardening = {
             "mdb": tk.BooleanVar(value=True),
@@ -504,13 +519,6 @@ class PromoApp(tk.Frame):
         footer.grid(row=1, column=0, sticky="ew")
         footer.grid_propagate(False)
         self.progress = ttk.Progressbar(footer, style="Wizard.Horizontal.TProgressbar", mode="indeterminate", length=130)
-        tk.Label(
-            footer,
-            textvariable=self.status,
-            background="#ffffff",
-            foreground="#5f6b7a",
-            font=("Segoe UI", 9),
-        ).pack(side="left", padx=24, pady=24)
         self.install_button = ttk.Button(footer, text=tr('Installer'), style="Primary.TButton", command=self.promote)
         self.next_button = ttk.Button(footer, text=tr('Suivant >'), style="Primary.TButton", command=self.next_step)
         self.back_button = ttk.Button(footer, text=tr('< Precedent'), style="Secondary.TButton", command=self.previous_step)
@@ -518,6 +526,22 @@ class PromoApp(tk.Frame):
         self.cancel_button.pack(side="right", padx=(6, 20), pady=17)
         self.next_button.pack(side="right", padx=6, pady=17)
         self.back_button.pack(side="right", padx=6, pady=17)
+        # Le statut est place apres les boutons : il prend la place restante et passe
+        # a la ligne, au lieu de pousser les boutons hors de la fenetre.
+        self.status_label = tk.Label(
+            footer,
+            textvariable=self.status,
+            background="#ffffff",
+            foreground="#5f6b7a",
+            font=("Segoe UI", 9),
+            anchor="w",
+            justify="left",
+            width=1,
+        )
+        self.status_label.pack(side="left", fill="x", expand=True, padx=(24, 10), pady=12)
+        self.status_label.bind(
+            "<Configure>", lambda event: self.status_label.configure(wraplength=max(event.width - 4, 100)),
+        )
 
     def _new_page(self, title, subtitle):
         page = tk.Frame(self.page_container, background="#f3f4f6")
@@ -762,7 +786,12 @@ class PromoApp(tk.Frame):
         if not address:
             return tr("Aucun controleur Kerberos joignable n'est annonce par ce serveur DNS.")
         user = account.rsplit("\\", 1)[-1]
-        principal = user if "@" in user else f"{user}@{realm.upper()}"
+        # Le royaume Kerberos s'ecrit en majuscules, meme saisi compte@domaine (#16).
+        if "@" in user:
+            name, _at, user_realm = user.rpartition("@")
+            principal = f"{name}@{user_realm.upper()}"
+        else:
+            principal = f"{user}@{realm.upper()}"
         with tempfile.TemporaryDirectory(prefix="sambaadpromo-") as directory:
             config = Path(directory, "krb5.conf")
             config.write_text(
@@ -934,18 +963,43 @@ class PromoApp(tk.Frame):
                 variable=self.maintenance_mode,
                 value="demote",
             ).grid(row=3, column=0, columnspan=2, sticky="w", padx=24, pady=3)
-            # Controleur qui recoit les roles FSMO lors d'une retrogradation (#14).
+            # Retrogradation (#14, #16) : controleur qui recoit les roles FSMO, compte
+            # du domaine pour s'y connecter, ou suppression du dernier controleur.
             controllers = other_domain_controllers(self.values["realm"].get())
+            self.demote_controllers = controllers
             if controllers:
                 self.demote_target.set(controllers[0])
+            self.last_dc.set(not controllers)
+            self.demote_frame = tk.Frame(panel, background="#ffffff")
+            self.demote_frame.grid(row=4, column=0, columnspan=2, sticky="ew")
+            self.demote_frame.grid_columnconfigure(1, weight=1)
+            ttk.Checkbutton(
+                self.demote_frame,
+                text=tr('Ce serveur est le dernier controleur du domaine (le domaine sera supprime)'),
+                variable=self.last_dc, command=self._update_maintenance_fields,
+            ).grid(row=0, column=0, columnspan=2, sticky="w", padx=24, pady=(14, 3))
             tk.Label(
-                panel, text=tr('Controleur qui recoit les roles FSMO'), background="#ffffff", foreground="#202020",
-            ).grid(row=4, column=0, sticky="w", padx=(48, 18), pady=(3, 6))
-            ttk.Combobox(
-                panel, textvariable=self.demote_target, values=controllers, state="readonly",
+                self.demote_frame, text=tr('Controleur qui recoit les roles FSMO'),
+                background="#ffffff", foreground="#202020", font=("Segoe UI", 9),
+            ).grid(row=1, column=0, sticky="w", padx=(24, 18), pady=(13, 3))
+            self.demote_target_box = ttk.Combobox(
+                self.demote_frame, textvariable=self.demote_target, values=controllers, state="readonly",
                 style="Wizard.TCombobox",
-            ).grid(row=4, column=1, sticky="ew", padx=(0, 24), pady=(3, 6))
-            first_option_row = 5
+            )
+            self.demote_target_box.grid(row=1, column=1, sticky="ew", padx=(0, 24), pady=(13, 3))
+            self.demote_admin_entry = self._field(
+                self.demote_frame, 2, tr('Compte administrateur du domaine'), self.demote_admin,
+                tr('Compte utilise pour se connecter au controleur qui recoit les roles'),
+            )
+            self.demote_password_entry = self._field(
+                self.demote_frame, 4, tr('Mot de passe de ce compte'), self.demote_password, secret=True,
+            )
+            self.options_frame = tk.Frame(panel, background="#ffffff")
+            self.options_frame.grid(row=5, column=0, columnspan=2, sticky="ew")
+            self.options_frame.grid_columnconfigure(1, weight=1)
+            options_panel = self.options_frame
+        else:
+            options_panel = panel
         options = (
             ("mdb", tr('Backend MDB pour une nouvelle foret')),
             ("smb", tr('Durcissement SMB, NTLM, NetBIOS et impression')),
@@ -958,23 +1012,53 @@ class PromoApp(tk.Frame):
             ("hgpm", tr('Harden Group Policy Management (HGPM)')),
         )
         for row, (name, label) in enumerate(options, start=first_option_row):
-            button = ttk.Checkbutton(panel, text=label, variable=self.hardening[name])
+            button = ttk.Checkbutton(options_panel, text=label, variable=self.hardening[name])
             button.grid(row=row, column=0, columnspan=2, sticky="w", padx=24, pady=(14 if row == first_option_row else 5, 5))
             if name == "mdb" and self.resume_mode:
                 button.state(["disabled"])
         if self.resume_mode:
-            self._field(panel, first_option_row + 9, tr('Mot de passe du compte Administrator'), self.password, secret=True)
-            self._field(panel, first_option_row + 10, tr('Confirmer le mot de passe Administrator'), self.password_again, secret=True)
+            self._field(options_panel, first_option_row + 9, tr('Mot de passe du compte Administrator'), self.password, secret=True)
+            self._field(options_panel, first_option_row + 10, tr('Confirmer le mot de passe Administrator'), self.password_again, secret=True)
             self._field(
-                panel, first_option_row + 11, tr('Serveurs DNS de ce controleur'), self.dns_servers,
+                options_panel, first_option_row + 11, tr('Serveurs DNS de ce controleur'), self.dns_servers,
                 tr('Tous les serveurs DNS utilises par ce serveur, 3 au plus (lui-meme et les autres DC)'),
             )
+            self.maintenance_mode.trace_add("write", lambda *_args: self._update_maintenance_fields())
+            self._update_maintenance_fields()
         else:
             ttk.Checkbutton(
                 panel,
                 text=tr('Etendre le schema Active Directory pour Exchange apres la promotion'),
                 variable=self.exchange_schema,
             ).grid(row=9, column=0, columnspan=2, sticky="w", padx=24, pady=(12, 5))
+
+    def _update_maintenance_fields(self):
+        """Affiche les champs de l'operation de maintenance choisie (#16)."""
+        mode = self.maintenance_mode.get()
+        if mode == "demote":
+            self.options_frame.grid_remove()
+            self.demote_frame.grid()
+        else:
+            self.demote_frame.grid_remove()
+            if mode == "exchange-only":
+                self.options_frame.grid_remove()
+            else:
+                self.options_frame.grid()
+        last = self.last_dc.get()
+        self.demote_target_box.configure(state="disabled" if last else "readonly")
+        for entry in (self.demote_admin_entry, self.demote_password_entry):
+            entry.state(["disabled"] if last else ["!disabled"])
+
+    def _demote_error(self):
+        if self.last_dc.get():
+            if self.demote_controllers:
+                return tr("D'autres controleurs sont annonces dans le domaine ({}) : decochez la case du dernier controleur et choisissez celui qui recoit les roles FSMO.").format(", ".join(self.demote_controllers))
+            return ""
+        if not self.demote_target.get():
+            return tr("Aucun autre controleur n'est annonce dans le domaine : cochez la case du dernier controleur pour supprimer le domaine.")
+        if not self.demote_admin.get().strip() or not self.demote_password.get():
+            return tr('Indiquez le compte administrateur du domaine et son mot de passe.')
+        return ""
 
     def _build_review_page(self):
         panel = self._new_page(
@@ -1061,12 +1145,11 @@ class PromoApp(tk.Frame):
                 if not exchange_ldf_available():
                     messagebox.showerror("SambaADPromo", EXCHANGE_MISSING_MESSAGE)
                     return False
-            elif self.maintenance_mode.get() == "demote" and not self.demote_target.get():
-                messagebox.showerror(
-                    "SambaADPromo",
-                    tr("Aucun autre controleur n'est annonce dans le domaine : le dernier controleur ne peut pas etre retrograde."),
-                )
-                return False
+            elif self.maintenance_mode.get() == "demote":
+                # La retrogradation n'utilise pas les mots de passe de la correction.
+                if self._demote_error():
+                    messagebox.showerror("SambaADPromo", self._demote_error())
+                    return False
             elif self.maintenance_mode.get() == "correction" and self._dns_servers_error():
                 messagebox.showerror("SambaADPromo", self._dns_servers_error())
                 return False
@@ -1098,7 +1181,8 @@ class PromoApp(tk.Frame):
         rows = (
             (tr('Operation'), {
                 "exchange-only": tr('Schema Exchange uniquement'),
-                "demote": tr('Retrograder ce controleur, roles FSMO vers {}').format(self.demote_target.get()),
+                "demote": tr('Supprimer le domaine : ce serveur est le dernier controleur') if self.last_dc.get()
+                else tr('Retrograder ce controleur, roles FSMO vers {}').format(self.demote_target.get()),
             }.get(self.maintenance_mode.get(), tr('Modifier le durcissement')) if self.resume_mode else (tr('Ajouter un DC') if joining else tr('Nouvelle foret'))),
             (tr('Domaine DNS'), self.values["realm"].get()),
             (tr('Domaine NetBIOS'), tr('Lu dans le domaine apres la jonction') if joining else self.values["domain"].get()),
@@ -1205,7 +1289,7 @@ class PromoApp(tk.Frame):
                 if self.resume_mode and self.maintenance_mode.get() == "exchange-only"
                 else tr('Promotion du serveur en cours...')
             )
-            self.progress.pack(side="left", padx=(24, 10), pady=24)
+            self.progress.pack(side="left", padx=(24, 10), pady=24, before=self.status_label)
             self.progress.start(12)
         else:
             self.progress.stop()
@@ -1281,23 +1365,28 @@ class PromoApp(tk.Frame):
 
     def _demote(self):
         target = self.demote_target.get()
-        if not messagebox.askyesno(
-            tr('Confirmer la retrogradation'),
-            tr('Les roles FSMO vont etre transferes a {}, puis ce serveur ne sera plus controleur de domaine : Samba AD sera arrete et sa configuration retiree (une sauvegarde est conservee). Cette operation est irreversible. Continuer ?').format(target),
-            icon="warning",
-        ):
+        last = self.last_dc.get()
+        question = (
+            tr('Ce serveur est le dernier controleur du domaine {} : le domaine sera definitivement supprime, Samba AD arrete et sa configuration retiree (une sauvegarde est conservee). Cette operation est irreversible. Continuer ?').format(self.values["realm"].get())
+            if last else
+            tr('Les roles FSMO vont etre transferes a {}, puis ce serveur ne sera plus controleur de domaine : Samba AD sera arrete et sa configuration retiree (une sauvegarde est conservee). Cette operation est irreversible. Continuer ?').format(target)
+        )
+        if not messagebox.askyesno(tr('Confirmer la retrogradation'), question, icon="warning"):
             return
         command = [] if os.geteuid() == 0 else ["pkexec"]
-        command.extend([
-            "/usr/sbin/demote-samba-ad.sh",
-            "--target-dc", target,
-            "--domain-admin", "Administrator",
-            "--password-stdin",
-            "--yes",
-        ])
-        password = self.password.get()
-        self.password.set("")
-        self.password_again.set("")
+        command.append("/usr/sbin/demote-samba-ad.sh")
+        if last:
+            command.extend(["--last-dc", "--yes"])
+            password = ""
+        else:
+            command.extend([
+                "--target-dc", target,
+                "--domain-admin", self.demote_admin.get().strip(),
+                "--password-stdin",
+                "--yes",
+            ])
+            password = self.demote_password.get()
+        self.demote_password.set("")
         self._set_running(True)
         threading.Thread(target=self._run_promotion, args=(command, password), daemon=True).start()
         self.master.after(100, self._poll_promotion)

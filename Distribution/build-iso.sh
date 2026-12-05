@@ -381,10 +381,22 @@ sed -i '\|  \./boot/grub/grub.cfg$|d' "$checksum_manifest"
 printf '%s  ./boot/grub/grub.cfg\n' "$(md5sum "$UEFI_MENU" | cut -d' ' -f1)" \
     >>"$checksum_manifest"
 
+# Installateur graphique aux couleurs Harden Box (bandeau et palette du Plymouth).
+gtk_initrd="$PACKAGE_BUILD_DIR/initrd-gtk.gz"
+branded_gtk_initrd="$PACKAGE_BUILD_DIR/initrd-gtk-hardenbox.gz"
+xorriso -osirrox on -indev "$built_iso" \
+    -extract /install.amd/gtk/initrd.gz "$gtk_initrd" >/dev/null 2>&1
+chmod 0644 "$gtk_initrd"
+"$SCRIPT_DIR/brand-installer.sh" "$gtk_initrd" "$branded_gtk_initrd"
+sed -i '\|  \./install\.amd/gtk/initrd\.gz$|d' "$checksum_manifest"
+printf '%s  ./install.amd/gtk/initrd.gz\n' "$(md5sum "$branded_gtk_initrd" | cut -d' ' -f1)" \
+    >>"$checksum_manifest"
+
 xorriso -indev "$built_iso" -outdev "$remastered_iso" \
     -boot_image any replay \
     -map "$BIOS_MENU" /isolinux/menu.cfg \
     -map "$UEFI_MENU" /boot/grub/grub.cfg \
+    -map "$branded_gtk_initrd" /install.amd/gtk/initrd.gz \
     -map "$PROFILE_CHOOSER" /simple-cdd/simple-cdd.templates \
     -map "$RDP_CREDENTIALS_HOOK" /simple-cdd/hardenbox-rdp-credentials \
     -map "$checksum_manifest" /md5sum.txt \

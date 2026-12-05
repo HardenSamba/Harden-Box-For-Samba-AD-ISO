@@ -279,7 +279,7 @@ fi
 rm -rf -- "$LOCAL_PACKAGES_DIR"
 install -d -m 0755 "$LOCAL_PACKAGES_DIR" "$ISO_OUTPUT_DIR"
 
-for package_name in hb-common hb-common-config hb-sambaad hb-sambaad-promo hb-sambadws \
+for package_name in hb-common hb-common-config hb-sambaad hb-sambaad-promo \
     hb-sambaad-check secop-hardening; do
     package_path=""
     while IFS= read -r candidate; do
@@ -296,6 +296,14 @@ for package_name in hb-common hb-common-config hb-sambaad hb-sambaad-promo hb-sa
     }
     install -m 0644 "$package_path" "$LOCAL_PACKAGES_DIR/${package_path##*/}"
 done
+
+# Samba ADWS : paquet samba-adws de la derniere release stable du depot HardenSamba,
+# verifie avec l'empreinte publiee par GitHub. provision-samba-ad.sh l'installe et
+# l'active apres la promotion.
+printf 'Recuperation de la derniere release de Samba ADWS...\n'
+python3 -I "$SCRIPT_DIR/fetch-github-release.py" HardenSamba/Harden-Box-For-Samba-AD-ADWS \
+    --asset 'samba-adws_[^_]+_all\.deb' \
+    --cache-dir "$VENDOR_CACHE_DIR/github-releases" --output-dir "$LOCAL_PACKAGES_DIR"
 
 openrsat_root="$PACKAGE_BUILD_DIR/openrsat-root"
 dpkg-deb --raw-extract "$VENDOR_CACHE_DIR/OpenRSAT-0.4.519-amd64.deb" "$openrsat_root"

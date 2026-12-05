@@ -55,11 +55,11 @@ d-i preseed/early_command string \
 # secop-hardening: pick the role from the profile (samba-ad-dc when hb-sambaad is
 # installed, generic otherwise) and apply the hardening once at first boot.
 d-i preseed/late_command string \
-	if chroot /target dpkg-query -W hb-sambaad >/dev/null 2>&1 && [ ! -s /target/var/cache/hardenbox/packages/hb-sambadws.deb ]; then \
-		adws_package=$(find /cdrom/pool -type f -name 'hb-sambadws_*_all.deb' | head -n 1) ; \
-		[ -n "$adws_package" ] || { echo 'ERREUR: paquet hb-sambadws absent du media' >> /target/var/log/hardenbox-installer.log ; exit 1 ; } ; \
+	if chroot /target dpkg-query -W hb-sambaad >/dev/null 2>&1 && [ ! -s /target/var/cache/hardenbox/packages/samba-adws.deb ]; then \
+		adws_package=$(find /cdrom/pool -type f -name 'samba-adws_*_all.deb' | head -n 1) ; \
+		[ -n "$adws_package" ] || { echo 'ERREUR: paquet samba-adws absent du media' >> /target/var/log/hardenbox-installer.log ; exit 1 ; } ; \
 		mkdir -p /target/var/cache/hardenbox/packages ; \
-		cp "$adws_package" /target/var/cache/hardenbox/packages/hb-sambadws.deb ; \
+		cp "$adws_package" /target/var/cache/hardenbox/packages/samba-adws.deb ; \
 	fi ; \
 	if chroot /target dpkg-query -W hb-common-config >/dev/null 2>&1; then \
 		in-target usermod -aG sudo "$(debconf-get passwd/username)" ; \

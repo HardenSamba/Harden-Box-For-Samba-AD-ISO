@@ -561,6 +561,19 @@ backup_once() {
     cp -a -- "$path" "$BACKUP_DIR/$relative"
 }
 
+# Principal Kerberos du compte saisi (DOMAINE\compte, compte ou compte@domaine) :
+# le royaume s'ecrit en majuscules, sinon kinit ne trouve pas de KDC pour
+# "compte@domaine.fr" alors que krb5.conf declare DOMAINE.FR (#16).
+kerberos_principal_of() {
+    local account=${1##*\\} account_realm
+    if [[ $account == *@* ]]; then
+        account_realm=${account##*@}
+        printf '%s@%s' "${account%@*}" "${account_realm^^}"
+    else
+        printf '%s@%s' "$account" "$REALM"
+    fi
+}
+
 install_content() {
     local path=$1 mode=$2 temporary
     temporary=$(mktemp)
@@ -788,7 +801,9 @@ if ((RESUME == 0)); then
         join_dc_ip=$(host -W 3 -t A "$join_dc" "$DOMAIN_DNS" 2>/dev/null \
             | awk '/has address/ {print $NF; exit}')
         [[ -n $join_dc_ip ]] || die "Adresse du controleur $join_dc introuvable via $DOMAIN_DNS."
-        grep -qE "^[[:space:]]*$join_dc_ip[[:space:]]" /etc/hosts || \
+        # Le nom du DC doit se resoudre localement, meme si son adresse figure deja
+        # dans /etc/hosts sous un autre nom.
+        grep -qiE "^[[:space:]]*[^#[:space:]]+([[:space:]]+[^[:space:]]+)*[[:space:]]+${join_dc//./\\.}([[:space:]]|$)" /etc/hosts || \
             printf '%s %s\n' "$join_dc_ip" "$join_dc" >>/etc/hosts
         install_content /etc/krb5.conf 0644 <<EOF
 [libdefaults]
@@ -803,8 +818,7 @@ if ((RESUME == 0)); then
     }
 EOF
         join_credentials=$(mktemp -d)
-        join_user=${DOMAIN_ADMIN##*\\}
-        [[ $join_user == *@* ]] || join_user="$join_user@$REALM"
+        join_user=$(kerberos_principal_of "$DOMAIN_ADMIN")
         KRB5CCNAME="FILE:$join_credentials/krb5cc" kinit "$join_user" <<<"$ADMIN_PASSWORD" >/dev/null || {
             rm -rf -- "$join_credentials"
             die "Authentification de $join_user refusee par le domaine $REALM (compte ou mot de passe)."
@@ -1019,26 +1033,33 @@ if [[ ${HARDENBOX_INSTALLER:-0} != 1 ]]; then
     CREDENTIAL_DIR=$(mktemp -d)
     credential_cache="$CREDENTIAL_DIR/krb5cc"
     kerberos_cache="FILE:$credential_cache"
-    kerberos_user=${DOMAIN_ADMIN##*\\}
-    if [[ $kerberos_user == *@* ]]; then
-        kerberos_principal=$kerberos_user
-    else
-        kerberos_principal="$kerberos_user@$REALM"
-    fi
+    kerberos_principal=$(kerberos_principal_of "$DOMAIN_ADMIN")
     KRB5CCNAME="$kerberos_cache" kinit "$kerberos_principal" <<<"$ADMIN_PASSWORD"
     KRB5CCNAME="$kerberos_cache" klist
     KRB5CCNAME="$kerberos_cache" smbclient -L "$FQDN" --use-kerberos=required </dev/null \
         | grep -Eq 'sysvol|netlogon'
 fi
 
-log "Installation de HardenBox Samba ADWS"
-adws_package=/var/cache/hardenbox/packages/hb-sambadws.deb
-[[ -r $adws_package ]] || die "Paquet HB-SAMBADWS absent: $adws_package"
+log "Installation de Samba ADWS"
+# Paquet samba-adws de la release du depot HardenSamba, copie par l'installateur.
+adws_package=/var/cache/hardenbox/packages/samba-adws.deb
+[[ -r $adws_package ]] || die "Paquet samba-adws absent: $adws_package"
 # apt-get --no-download refuse les .deb locaux; les dependances sont deja installees.
 dpkg -i "$adws_package"
-dpkg-query -W -f='${Status}' hb-sambadws 2>/dev/null | grep -q 'install ok installed' || \
-    die "HB-SAMBADWS n'est pas installe."
+dpkg-query -W -f='${Status}' samba-adws 2>/dev/null | grep -q 'install ok installed' || \
+    die "samba-adws n'est pas installe."
+# Le paquet laisse le service desactive et n'enregistre pas le SPN que demandent les
+# outils Windows (host/<fqdn> sur le compte machine) : la promotion s'en charge.
+adws_account="${DC_HOSTNAME^^}\$"
+adws_spn="host/$FQDN"
+if ! samba-tool spn list "$adws_account" 2>/dev/null | grep -qiF "$adws_spn"; then
+    log "Enregistrement du SPN $adws_spn sur $adws_account"
+    samba-tool spn add "$adws_spn" "$adws_account"
+fi
+systemctl enable samba-adws.service
 if [[ ${HARDENBOX_INSTALLER:-0} != 1 ]]; then
+    systemctl daemon-reload
+    systemctl restart samba-adws.service
     wait_until 30 systemctl is-active --quiet samba-adws.service
     wait_until 30 sh -c "ss -ltn | grep -qE '[:.]9389[[:space:]]'"
 fi

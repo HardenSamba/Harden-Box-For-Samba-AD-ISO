@@ -762,7 +762,12 @@ class PromoApp(tk.Frame):
         if not address:
             return tr("Aucun controleur Kerberos joignable n'est annonce par ce serveur DNS.")
         user = account.rsplit("\\", 1)[-1]
-        principal = user if "@" in user else f"{user}@{realm.upper()}"
+        # Le royaume Kerberos s'ecrit en majuscules, meme saisi compte@domaine (#16).
+        if "@" in user:
+            name, _at, user_realm = user.rpartition("@")
+            principal = f"{name}@{user_realm.upper()}"
+        else:
+            principal = f"{user}@{realm.upper()}"
         with tempfile.TemporaryDirectory(prefix="sambaadpromo-") as directory:
             config = Path(directory, "krb5.conf")
             config.write_text(

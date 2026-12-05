@@ -292,6 +292,39 @@ Components: main contrib non-free non-free-firmware
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 EOF
 
+# Depot Microsoft pour mettre a jour PowerShell 7 avec apt. Memes fichiers que le
+# paquet packages-microsoft-prod, pour qu'il puisse etre installe plus tard sans
+# conflit. La cle (Microsoft 2025, AA86 F75E 427A 19DD 3334 6403 EE4D 7792 F748 182B)
+# est livree par hb-common et copiee ici, hors de tout paquet.
+log "Configuration du depot Microsoft pour PowerShell"
+if [[ -r /usr/share/hardenbox/apt/microsoft-prod.gpg ]]; then
+    install -D -o root -g root -m 0644 /usr/share/hardenbox/apt/microsoft-prod.gpg \
+        /usr/share/keyrings/microsoft-prod.gpg
+    install_content /etc/apt/sources.list.d/microsoft-prod.list 0644 <<'EOF'
+deb [arch=amd64,arm64,armhf signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/debian/13/prod trixie main
+EOF
+    # Seul powershell vient de ce depot par defaut : ses autres paquets ne
+    # remplacent jamais ceux de Debian (ils restent installables a la demande).
+    install_content /etc/apt/preferences.d/microsoft-prod.pref 0644 <<'EOF'
+Package: *
+Pin: origin packages.microsoft.com
+Pin-Priority: 1
+
+Package: powershell
+Pin: origin packages.microsoft.com
+Pin-Priority: 500
+EOF
+    # Mises a jour automatiques : origine ajoutee a celles de Debian (les listes APT
+    # s'additionnent). Avec la priorite ci-dessus, seul powershell en provient.
+    install_content /etc/apt/apt.conf.d/53hardenbox-unattended-microsoft 0644 <<'EOF'
+Unattended-Upgrade::Origins-Pattern {
+    "site=packages.microsoft.com";
+};
+EOF
+else
+    log "AVERTISSEMENT: cle du depot Microsoft absente, PowerShell ne sera pas mis a jour par apt."
+fi
+
 # Les ressources embarquees sur l'ISO sont prioritaires, y compris lorsque la
 # configuration est differee a la premiere ouverture de session.
 if [[ -z ${HARDENBOX_OFFLINE:-} && -d /usr/share/hardenbox/assets ]]; then

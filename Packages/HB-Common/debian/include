@@ -4,3 +4,4 @@ hardenbox-desktop-trust usr/lib/hardenbox/hardenbox-desktop-trust 0755
 hardenbox-desktop-trust.desktop usr/share/hardenbox/hardenbox-desktop-trust.desktop 0644
 hardenbox-rdp-setup usr/lib/hardenbox/hardenbox-rdp-setup 0755
 hardenbox-rdp-setup.service usr/lib/systemd/system/hardenbox-rdp-setup.service 0644
+microsoft-prod.gpg usr/share/hardenbox/apt/microsoft-prod.gpg 0644

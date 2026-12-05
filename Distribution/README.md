@@ -12,7 +12,7 @@ L'ISO embarque les paquets construits depuis le repertoire `Packages` :
 - `hb-common-config` ;
 - `hb-sambaad` ;
 - `hb-sambaad-promo` ;
-- `hb-sambadws`, conserve sur le media puis installe uniquement apres une promotion Samba AD reussie.
+- `samba-adws`, paquet de la derniere release de [Harden-Box-For-Samba-AD-ADWS](https://github.com/HardenSamba/Harden-Box-For-Samba-AD-ADWS), recupere a chaque construction et verifie avec l'empreinte SHA-256 publiee par GitHub. Il est conserve sur le media puis installe uniquement apres une promotion Samba AD reussie, qui enregistre le SPN `host/<fqdn>` et active le service.
 - `secop-hardening`, durcissement ANSSI BP-028 construit par `Packages/HB-DurcissementHarden/build.sh` et installe dans tous les profils.
 
 ## Profils disponibles

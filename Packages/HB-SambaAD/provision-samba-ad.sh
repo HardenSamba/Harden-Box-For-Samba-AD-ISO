@@ -1040,14 +1040,26 @@ if [[ ${HARDENBOX_INSTALLER:-0} != 1 ]]; then
         | grep -Eq 'sysvol|netlogon'
 fi
 
-log "Installation de HardenBox Samba ADWS"
-adws_package=/var/cache/hardenbox/packages/hb-sambadws.deb
-[[ -r $adws_package ]] || die "Paquet HB-SAMBADWS absent: $adws_package"
+log "Installation de Samba ADWS"
+# Paquet samba-adws de la release du depot HardenSamba, copie par l'installateur.
+adws_package=/var/cache/hardenbox/packages/samba-adws.deb
+[[ -r $adws_package ]] || die "Paquet samba-adws absent: $adws_package"
 # apt-get --no-download refuse les .deb locaux; les dependances sont deja installees.
 dpkg -i "$adws_package"
-dpkg-query -W -f='${Status}' hb-sambadws 2>/dev/null | grep -q 'install ok installed' || \
-    die "HB-SAMBADWS n'est pas installe."
+dpkg-query -W -f='${Status}' samba-adws 2>/dev/null | grep -q 'install ok installed' || \
+    die "samba-adws n'est pas installe."
+# Le paquet laisse le service desactive et n'enregistre pas le SPN que demandent les
+# outils Windows (host/<fqdn> sur le compte machine) : la promotion s'en charge.
+adws_account="${DC_HOSTNAME^^}\$"
+adws_spn="host/$FQDN"
+if ! samba-tool spn list "$adws_account" 2>/dev/null | grep -qiF "$adws_spn"; then
+    log "Enregistrement du SPN $adws_spn sur $adws_account"
+    samba-tool spn add "$adws_spn" "$adws_account"
+fi
+systemctl enable samba-adws.service
 if [[ ${HARDENBOX_INSTALLER:-0} != 1 ]]; then
+    systemctl daemon-reload
+    systemctl restart samba-adws.service
     wait_until 30 systemctl is-active --quiet samba-adws.service
     wait_until 30 sh -c "ss -ltn | grep -qE '[:.]9389[[:space:]]'"
 fi

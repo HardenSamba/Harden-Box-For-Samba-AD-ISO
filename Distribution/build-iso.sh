@@ -390,6 +390,14 @@ xorriso -indev "$built_iso" -outdev "$remastered_iso" \
     -map "$checksum_manifest" /md5sum.txt \
     -commit -end >/dev/null 2>&1
 
+# Le late_command copie samba-adws depuis le DVD : son absence ferait echouer la fin
+# de l'installation. Il doit donc figurer dans le pool de l'ISO finale.
+xorriso -indev "$remastered_iso" -find /pool -name 'samba-adws_*_all.deb' 2>/dev/null \
+    | grep -q 'samba-adws_' || {
+    printf 'ERREUR: samba-adws absent du pool de l ISO (profil adws-payload).\n' >&2
+    exit 1
+}
+
 install -m 0644 "$remastered_iso" "$ISO_OUTPUT"
 sha256sum "$ISO_OUTPUT" >"$ISO_OUTPUT.sha256"
 printf 'ISO creee: %s\n' "$ISO_OUTPUT"

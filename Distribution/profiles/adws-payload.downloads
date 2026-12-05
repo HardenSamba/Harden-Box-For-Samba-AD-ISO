@@ -1,2 +1,3 @@
-# Keep HB-SAMBADWS on the DVD without installing it before Samba AD promotion.
-hb-sambadws
+# Garde samba-adws (release Harden-Box-For-Samba-AD-ADWS) sur le DVD sans l installer :
+# provision-samba-ad.sh l installe apres la promotion Samba AD.
+samba-adws

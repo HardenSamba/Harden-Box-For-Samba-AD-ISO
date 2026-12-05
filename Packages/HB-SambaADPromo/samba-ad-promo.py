@@ -504,13 +504,6 @@ class PromoApp(tk.Frame):
         footer.grid(row=1, column=0, sticky="ew")
         footer.grid_propagate(False)
         self.progress = ttk.Progressbar(footer, style="Wizard.Horizontal.TProgressbar", mode="indeterminate", length=130)
-        tk.Label(
-            footer,
-            textvariable=self.status,
-            background="#ffffff",
-            foreground="#5f6b7a",
-            font=("Segoe UI", 9),
-        ).pack(side="left", padx=24, pady=24)
         self.install_button = ttk.Button(footer, text=tr('Installer'), style="Primary.TButton", command=self.promote)
         self.next_button = ttk.Button(footer, text=tr('Suivant >'), style="Primary.TButton", command=self.next_step)
         self.back_button = ttk.Button(footer, text=tr('< Precedent'), style="Secondary.TButton", command=self.previous_step)
@@ -533,6 +526,22 @@ class PromoApp(tk.Frame):
         tk.Label(
             page,
             text=subtitle,
+        # Le statut est place apres les boutons : il prend la place restante et passe
+        # a la ligne, au lieu de pousser les boutons hors de la fenetre.
+        self.status_label = tk.Label(
+            footer,
+            textvariable=self.status,
+            background="#ffffff",
+            foreground="#5f6b7a",
+            font=("Segoe UI", 9),
+            anchor="w",
+            justify="left",
+            width=1,
+        )
+        self.status_label.pack(side="left", fill="x", expand=True, padx=(24, 10), pady=12)
+        self.status_label.bind(
+            "<Configure>", lambda event: self.status_label.configure(wraplength=max(event.width - 4, 100)),
+        )
             background="#f3f4f6",
             foreground="#5f6b7a",
             font=("Segoe UI", 9),
@@ -1210,7 +1219,7 @@ class PromoApp(tk.Frame):
                 if self.resume_mode and self.maintenance_mode.get() == "exchange-only"
                 else tr('Promotion du serveur en cours...')
             )
-            self.progress.pack(side="left", padx=(24, 10), pady=24)
+            self.progress.pack(side="left", padx=(24, 10), pady=24, before=self.status_label)
             self.progress.start(12)
         else:
             self.progress.stop()

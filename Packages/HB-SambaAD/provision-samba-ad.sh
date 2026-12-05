@@ -696,11 +696,14 @@ if ((ENABLE_HGPM)); then
     rm -rf -- "$hgpm_target"
     cp -a -- "$hgpm_source" "$hgpm_target"
     chown -R root:root "$hgpm_target"
-    # Icone fournie par le module (Resources/hgpm.png), designee par son chemin.
+    # Icone fournie par le module, rangee comme lui dans un dossier de version
+    # (HGPM/<version>/Resources/hgpm.png), designee par son chemin.
     hgpm_icon=/usr/share/pixmaps/harden-gpm.png
-    if [[ -r $hgpm_target/Resources/hgpm.png ]]; then
-        install -o root -g root -m 0644 "$hgpm_target/Resources/hgpm.png" "$hgpm_icon"
+    hgpm_png=$(find "$hgpm_target" -maxdepth 3 -type f -path '*/Resources/hgpm.png' -print -quit)
+    if [[ -n $hgpm_png ]]; then
+        install -o root -g root -m 0644 "$hgpm_png" "$hgpm_icon"
     else
+        log "AVERTISSEMENT: icone Resources/hgpm.png absente du module HGPM"
         hgpm_icon=preferences-system
     fi
     install_content /usr/share/applications/harden-gpm.desktop 0644 <<EOF

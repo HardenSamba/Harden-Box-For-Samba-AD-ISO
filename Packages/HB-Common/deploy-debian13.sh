@@ -314,6 +314,13 @@ Package: powershell
 Pin: origin packages.microsoft.com
 Pin-Priority: 500
 EOF
+    # Mises a jour automatiques : origine ajoutee a celles de Debian (les listes APT
+    # s'additionnent). Avec la priorite ci-dessus, seul powershell en provient.
+    install_content /etc/apt/apt.conf.d/53hardenbox-unattended-microsoft 0644 <<'EOF'
+Unattended-Upgrade::Origins-Pattern {
+    "site=packages.microsoft.com";
+};
+EOF
 else
     log "AVERTISSEMENT: cle du depot Microsoft absente, PowerShell ne sera pas mis a jour par apt."
 fi

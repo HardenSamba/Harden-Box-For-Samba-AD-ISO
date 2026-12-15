@@ -785,7 +785,6 @@ if ((RESUME == 0)); then
             --server-role=dc
             --dns-backend=SAMBA_INTERNAL
             --function-level="$FUNCTION_LEVEL"
-            --use-rfc2307
             --adminpass="$ADMIN_PASSWORD"
         )
         ((ENABLE_MDB == 0)) || provision_options+=(--backend-store=mdb)
@@ -1065,6 +1064,21 @@ if [[ ${HARDENBOX_INSTALLER:-0} != 1 ]]; then
     systemctl restart samba-adws.service
     wait_until 30 systemctl is-active --quiet samba-adws.service
     wait_until 30 sh -c "ss -ltn | grep -qE '[:.]9389[[:space:]]'"
+fi
+
+# samba-sync-idmap aligne idmap.ldb sur le PDC Emulator. Son paquet laisse le service
+# desactive (contrat des modules, regle 4.2) : la promotion l'active sur chaque DC, et
+# il demarre ensuite avec samba-ad-dc. Tant que le paquet n'est pas installe, l'etape
+# est sautee.
+if systemctl list-unit-files samba-sync-idmap.service >/dev/null 2>&1; then
+    log "Activation de la synchronisation d'idmap.ldb (samba-sync-idmap)"
+    systemctl enable samba-sync-idmap.service
+    if [[ ${HARDENBOX_INSTALLER:-0} != 1 ]]; then
+        systemctl daemon-reload
+        systemctl start samba-sync-idmap.service
+    fi
+else
+    log "samba-sync-idmap n'est pas installe : synchronisation d'idmap.ldb non activee."
 fi
 
 if ((ENABLE_ONLINE_BACKUP)) && [[ ${HARDENBOX_INSTALLER:-0} != 1 ]]; then

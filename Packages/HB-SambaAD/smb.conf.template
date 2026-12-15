@@ -13,7 +13,6 @@
 	server role = active directory domain controller
 	workgroup = @WORKGROUP@
 	dns forwarder = @DNS_FORWARDER@
-	idmap_ldb:use rfc2307 = yes
 
 	# Intervalle, en minutes, de la synchronisation d'idmap.ldb depuis le PDC
 	# Emulator par samba-sync-idmap. Sans effet tant que ce module n'est pas

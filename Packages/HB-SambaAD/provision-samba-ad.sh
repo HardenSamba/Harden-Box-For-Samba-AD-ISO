@@ -785,7 +785,6 @@ if ((RESUME == 0)); then
             --server-role=dc
             --dns-backend=SAMBA_INTERNAL
             --function-level="$FUNCTION_LEVEL"
-            --use-rfc2307
             --adminpass="$ADMIN_PASSWORD"
         )
         ((ENABLE_MDB == 0)) || provision_options+=(--backend-store=mdb)

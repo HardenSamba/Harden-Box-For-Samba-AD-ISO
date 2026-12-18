@@ -1066,19 +1066,19 @@ if [[ ${HARDENBOX_INSTALLER:-0} != 1 ]]; then
     wait_until 30 sh -c "ss -ltn | grep -qE '[:.]9389[[:space:]]'"
 fi
 
-# samba-sync-idmap aligne idmap.ldb sur le PDC Emulator. Son paquet laisse le service
-# desactive (contrat des modules, regle 4.2) : la promotion l'active sur chaque DC, et
-# il demarre ensuite avec samba-ad-dc. Tant que le paquet n'est pas installe, l'etape
-# est sautee.
-if systemctl list-unit-files samba-sync-idmap.service >/dev/null 2>&1; then
-    log "Activation de la synchronisation d'idmap.ldb (samba-sync-idmap)"
-    systemctl enable samba-sync-idmap.service
+# samba-idmap-sync aligne idmap.ldb sur le PDC Emulator. Son paquet laisse ses unites
+# desactivees (contrat des modules, regle 4.2) : la promotion les active sur chaque DC.
+# Le service demarre ensuite avec samba-ad-dc ; le socket sert les autres DC. Tant que
+# le paquet n'est pas installe, l'etape est sautee.
+if systemctl list-unit-files samba-idmap-sync.service >/dev/null 2>&1; then
+    log "Activation de la synchronisation d'idmap.ldb (samba-idmap-sync)"
+    systemctl enable samba-idmap-sync.service samba-idmap-sync-serve.socket
     if [[ ${HARDENBOX_INSTALLER:-0} != 1 ]]; then
         systemctl daemon-reload
-        systemctl start samba-sync-idmap.service
+        systemctl start samba-idmap-sync-serve.socket samba-idmap-sync.service
     fi
 else
-    log "samba-sync-idmap n'est pas installe : synchronisation d'idmap.ldb non activee."
+    log "samba-idmap-sync n'est pas installe : synchronisation d'idmap.ldb non activee."
 fi
 
 if ((ENABLE_ONLINE_BACKUP)) && [[ ${HARDENBOX_INSTALLER:-0} != 1 ]]; then

@@ -15,10 +15,13 @@
 	dns forwarder = @DNS_FORWARDER@
 
 	# Synchronisation d'idmap.ldb depuis le PDC Emulator par samba-idmap-sync :
-	# intervalle entre deux passes, en minutes, et entre deux lectures du role,
-	# en secondes. Sans effet tant que ce module n'est pas installe.
+	# intervalle entre deux passes, en minutes, entre deux lectures du role, en
+	# secondes, et port SSH des autres DC (celui de ce DC, lu dans sshd au
+	# provisionnement : tous les DC doivent utiliser le meme). Sans effet tant
+	# que ce module n'est pas installe.
 	idmap sync:interval = 30
 	idmap sync:role check = 30
+	idmap sync:ssh port = @SSH_PORT@
 @if functional-level@
 	ad dc functional level = @FUNCTION_LEVEL@
 @endif@

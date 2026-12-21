@@ -13,12 +13,6 @@
 	server role = active directory domain controller
 	workgroup = @WORKGROUP@
 	dns forwarder = @DNS_FORWARDER@
-
-	# Synchronisation d'idmap.ldb depuis le PDC Emulator par samba-idmap-sync :
-	# intervalle entre deux passes, en minutes, et entre deux lectures du role,
-	# en secondes. Sans effet tant que ce module n'est pas installe.
-	idmap sync:interval = 30
-	idmap sync:role check = 30
 @if functional-level@
 	ad dc functional level = @FUNCTION_LEVEL@
 @endif@

@@ -162,9 +162,6 @@ EN = {
     "Fichier qui sera installe, produit depuis le modele {}.": "File that will be installed, generated from the template {}.",
     "Les valeurs entre < > seront lues dans le domaine pendant la jonction.": "Values between < > will be read from the domain during the join.",
     "<lu dans le domaine>": "<read from the domain>",
-    "<port de sshd>": "<sshd port>",
-    "<port de sshd> : le port ou ecoute sshd, lu pendant l'installation.":
-        "<sshd port>: the port sshd listens on, read during the installation.",
     "<niveau du domaine>": "<domain level>",
     "Apercu du smb.conf impossible : {}": "Cannot preview smb.conf: {}",
 }
@@ -1236,7 +1233,6 @@ class PromoApp(tk.Frame):
             "WORKGROUP": tr('<lu dans le domaine>') if joining else self.values["domain"].get().strip().upper(),
             "DNS_FORWARDER": " ".join(self.values["dns-forwarder"].get().replace(",", " ").split()),
             "FUNCTION_LEVEL": level,
-            "SSH_PORT": tr('<port de sshd>'),
         }
         command = [SMB_CONF_RENDERER, "--enable", ",".join(options)]
         for name, value in values.items():
@@ -1259,7 +1255,6 @@ class PromoApp(tk.Frame):
         notes = tr('Fichier qui sera installe, produit depuis le modele {}.').format(SMB_CONF_TEMPLATE)
         if joining:
             notes += "\n" + tr('Les valeurs entre < > seront lues dans le domaine pendant la jonction.')
-        notes += "\n" + tr("<port de sshd> : le port ou ecoute sshd, lu pendant l'installation.")
         tk.Label(
             window, text=notes, background="#f3f4f6", foreground="#5f6b7a",
             font=("Segoe UI", 9), justify="left", anchor="w",

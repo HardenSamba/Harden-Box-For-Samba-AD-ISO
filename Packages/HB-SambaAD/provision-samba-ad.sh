@@ -926,6 +926,15 @@ smb_conf_options=()
 ((ENABLE_WINBIND == 0)) || smb_conf_options+=(winbind)
 ((ENABLE_TRUSTED_LDAPS == 0)) || smb_conf_options+=(ldaps)
 ((ENABLE_AUDIT == 0)) || smb_conf_options+=(audit)
+# Port de sshd sur ce DC, que samba-idmap-sync utilise pour joindre les autres DC
+# (deploy-debian13.sh --ssh-port peut l'avoir change ; tous les DC ont le meme).
+# sshd -T exige /run/sshd, absent dans l'environnement de l'installateur.
+install -d -o root -g root -m 0755 /run/sshd
+SSH_PORT=$(sshd -T 2>/dev/null | awk '$1 == "port" { print $2; exit }' || true)
+if ! [[ $SSH_PORT =~ ^[0-9]+$ ]]; then
+    log "Port de sshd illisible (sshd -T) : idmap sync:ssh port = 22"
+    SSH_PORT=22
+fi
 log "Ecriture de /etc/samba/smb.conf depuis le modele HardenBox (${smb_conf_options[*]:-aucune option})"
 smb_conf_new=$(mktemp)
 /usr/lib/hardenbox/render-smb-conf \
@@ -935,6 +944,7 @@ smb_conf_new=$(mktemp)
     --set WORKGROUP="$DOMAIN" \
     --set DNS_FORWARDER="$DNS_FORWARDER" \
     --set FUNCTION_LEVEL="$FUNCTION_LEVEL" \
+    --set SSH_PORT="$SSH_PORT" \
     --enable "$(IFS=,; printf '%s' "${smb_conf_options[*]}")" \
     --output "$smb_conf_new"
 testparm -s "$smb_conf_new" >/dev/null 2>&1 || {
